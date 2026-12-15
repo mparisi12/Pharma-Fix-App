@@ -387,6 +387,8 @@ textarea.field{min-height:64px;resize:vertical}
 .when button[aria-pressed="true"]{border-color:var(--crit);background:var(--crit-soft);color:var(--crit)}
 .when button[aria-pressed="true"] small{color:var(--crit)}
 .lottobig{font:600 24px var(--mono);letter-spacing:.06em;text-align:center}
+.ladd{display:block;margin-top:6px;font-size:13px}
+.lsub{margin-top:8px;background:var(--amber-soft);border:1px solid var(--amber);border-radius:var(--r);padding:8px 10px;font-size:13px;color:var(--amber-ink)}
 @media (prefers-reduced-motion:no-preference){.scrim.mid .sheet{animation:pop .16s ease-out}@keyframes pop{from{transform:scale(.96);opacity:.5}}}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
 </style>
@@ -1365,17 +1367,17 @@ function modSheet(f, eq, opt = {}) {
     <div class="group"><span class="label">Cosa hai fatto</span><div class="chips ich2" id="mint">${intChips(M.int)}</div></div>
     <div class="group"><span class="label">Perché · facoltativo</span><div class="chips" id="mcau">${chips(causeL(), M.causa)}</div></div>
     <div class="group"><label class="label" for="malt">Descrizione breve</label><textarea class="field" id="malt">${esc(f.altro || '')}</textarea></div>
-    <div class="group"><label class="label" for="mlot">Lotto</label><input class="field" id="mlot" inputmode="numeric" value="${esc(f.lotto && f.lotto !== 'undefined' ? f.lotto : '')}"></div>
+    <div class="group"><label class="label" for="mlot">Lotto</label><input class="field" id="mlot" inputmode="numeric" value="${esc(f.lotto && f.lotto !== 'undefined' ? f.lotto : '')}">${lottoExtra('mlot')}</div>
     <div class="group" id="mpzg" ${U(M.int) === 'SOSTITUZIONE' ? '' : 'hidden'}><label class="label" for="mpz">Codice pezzo sostituito</label><input class="field" id="mpz" value="${esc(f.pezzo || '')}"></div>
     <div class="err" id="merr" hidden></div>
     <button class="submit blue" id="mgo">Salva la correzione</button>`);
-  oraBind('mini'); oraBind('mfin');
+  oraBind('mini'); oraBind('mfin'); lottoBind('mlot');
   catBox($('#mcatbox'), M.guasto, M);
   singleChoice($('#mint'), v => { M.int = v; $('#mpzg').hidden = U(v) !== 'SOSTITUZIONE'; });
   singleChoice($('#mgua'), v => { M.guasto = v; catBox($('#mcatbox'), v, M); });
   toggleChoice($('#mcau'), v => { M.causa = v; });
   $('#mgo').onclick = () => needMan(() => {
-    const e = $('#merr'), alt = $('#malt').value.trim(), lot = $('#mlot').value.trim(), pz = $('#mpz').value.trim();
+    const e = $('#merr'), alt = $('#malt').value.trim(), lot = LOTTO_NORM($('#mlot').value), pz = $('#mpz').value.trim();
     // orari: stesso giorno dell'inizio originale (fine dopo mezzanotte → giorno dopo)
     const at = (v, base) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); if (!m) return null; const d = new Date(base); d.setHours(+m[1], +m[2], 0, 0); return d.getTime(); };
     let ini = at(oraNorm($('#mini').value), f.start), fin = at(oraNorm($('#mfin').value), f.start);
@@ -2045,8 +2047,23 @@ function pickSheet(cb) {
 }
 
 /* ================= Fermi: apertura e chiusura ================= */
-const LOTTO_OK = v => /^\d{4,10}$/.test(String(v || '').trim());
-const LOTTO_MSG = 'Il numero di lotto è obbligatorio (solo cifre): senza lotto il fermo non si può registrare.';
+// Lotto: da 4 a 10 cifre, con al massimo una lettera finale (sottolotto, es. 460206A)
+const LOTTO_NORM = v => String(v || '').trim().toUpperCase();
+const LOTTO_OK = v => /^\d{4,10}[A-Z]?$/.test(LOTTO_NORM(v));
+const LOTTO_SUB = v => /^\d{4,10}[A-Z]$/.test(LOTTO_NORM(v));
+const LOTTO_MSG = 'Il numero di lotto è obbligatorio (solo cifre, al massimo una lettera finale): senza lotto il fermo non si può registrare.';
+// Sotto il campo lotto: «+ aggiungi lettera» passa alla tastiera con le lettere (di solito resta il tastierino numerico).
+// Nessuna lettera proposta: la scrive il tecnico. Con la lettera compare l'avviso giallo del sottolotto.
+const lottoExtra = id => `<button type="button" class="linkbtn ladd" data-for="${id}">+ aggiungi lettera (sottolotto)</button>
+  <div class="lsub" id="${id}-sub" hidden>Sottolotto <b></b>: controlla che la lettera sia giusta.</div>`;
+function lottoBind(id) {
+  const lo = $('#' + id), add = $(`.ladd[data-for="${id}"]`), av = $('#' + id + '-sub');
+  const upd = () => { const v = LOTTO_NORM(lo.value), sub = LOTTO_SUB(v);
+    av.hidden = !sub; if (sub) av.querySelector('b').textContent = v; };
+  lo.addEventListener('input', () => { const v = lo.value.toUpperCase().replace(/[^0-9A-Z]/g, ''); if (v !== lo.value) lo.value = v; upd(); });
+  add.onclick = () => { lo.setAttribute('inputmode', 'text'); lo.setAttribute('autocapitalize', 'characters'); add.hidden = true; lo.blur(); lo.focus(); };
+  upd();
+}
 function openSheet(eq) {
   const O = { ora: false };
   const now0 = Date.now(); // lotto sempre scritto a mano: l'app non lo propone (né l'ultimo usato né il programma)
@@ -2054,6 +2071,7 @@ function openSheet(eq) {
     <div class="pop-eq">${I.qr.replace('<svg', '<svg width="26" height="26" style="color:var(--crit);flex:none"')}<div style="min-width:0"><div class="ln">${esc(eq.linea)} · ${esc(nice(eq.macchina))}</div><div class="mc">${esc(eq.code)} · ${esc(areaLbl(eq.area))}</div></div></div>
     <div class="group"><label class="label" for="lotto">Lotto in produzione</label>
       <input class="field lottobig" id="lotto" inputmode="numeric" autocomplete="off" value="" placeholder="Scrivi il lotto">
+      ${lottoExtra('lotto')}
       <div class="hint">Controllalo in linea e scrivilo a mano: l'app non lo propone.</div></div>
     <div class="group"><span class="label">Quando si è fermata?</span><div class="when" id="when">
       <button type="button" data-v="now" aria-pressed="true">Adesso<small>${pad(new Date(now0).getHours())}:${pad(new Date(now0).getMinutes())}</small></button>
@@ -2063,12 +2081,13 @@ function openSheet(eq) {
     <button class="submit red" id="go" style="margin-top:16px">Apri fermo</button>
     <div class="center"><button class="linkbtn" data-x>Non ora · resta sulla scheda macchina</button></div>`, true);
   $$('#sheet [data-x]').forEach(b => b.onclick = closeSh);
+  lottoBind('lotto');
   singleChoice($('#when'), v => { O.ora = v === 'ora'; $('#orawrap').hidden = !O.ora; if (O.ora) $('#oraini').focus(); });
   oraBind('oraini', n => { if (oraFutura(n)) return { ko: `${n} è <b>nel futuro</b> (adesso sono le ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}).` };
     const t = oraToTs(n), t0 = limiteDichiarati();
     return t < t0 ? { ko: `Si possono aprire fermi iniziati dalle ${pad(new Date(t0).getHours())}:${pad(new Date(t0).getMinutes())} in poi.` } : { ok: `Ferma dalle <b>${n}</b> · ${minFa(t)}. Segnato come <b>dichiarato</b>.` }; });
   $('#go').onclick = () => {
-    const lv = $('#lotto').value.trim(), e = $('#oerr'), now = Date.now();
+    const lv = LOTTO_NORM($('#lotto').value), e = $('#oerr'), now = Date.now();
     if (!LOTTO_OK(lv)) { e.textContent = LOTTO_MSG; e.hidden = false; $('#lotto').focus(); return; }
     let ts = now, dich;
     if (O.ora) { // inizio scritto a mano: nel turno in corso (o appena finito, entro 2 ore dal cambio turno)
@@ -2269,7 +2288,7 @@ function closeSheet(f, opt = {}) {
           <label class="propsol okrow"><input type="checkbox" id="pok"><div><b>Ha risolto</b><span>la macchina è ripartita e il difetto non si è ripresentato</span></div></label>
           <div class="hint" style="margin:6px 0 0">Esempio approvato: <i>«Lame inserimento prospetti disallineate creano incastri → allentare le viti di serraggio e riallineare la lama»</i></div>
         </div></div>
-      <div class="group"><label class="label" for="clotto"><em class="stepn">5</em>Lotto</label><div class="lotrow"><input class="field" id="clotto" inputmode="numeric" autocomplete="off" value="" placeholder="Scrivi il lotto: controllalo in linea"><span class="lcnt" id="lcnt"></span></div><div class="hint" id="lhint">Sempre a mano: l'app non lo propone, così non resta un lotto sbagliato.</div></div>
+      <div class="group"><label class="label" for="clotto"><em class="stepn">5</em>Lotto</label><div class="lotrow"><input class="field" id="clotto" inputmode="numeric" autocomplete="off" value="" placeholder="Scrivi il lotto: controllalo in linea"><span class="lcnt" id="lcnt"></span></div>${lottoExtra('clotto')}<div class="hint" id="lhint">Sempre a mano: l'app non lo propone, così non resta un lotto sbagliato.</div></div>
     </div>
     <div class="group"><label class="propsol"><input type="checkbox" id="multi"><div><b>Ho fatto più di un intervento</b><span>${GIRO ? 'te ne sei accorto solo ora? ' : ''}registri questo come intervento ${N} con l'ora in cui l'hai finito, poi compili il successivo</span></div></label>
       ${ORE ? '' : `<div id="mwrap" hidden style="margin-top:10px"><label class="label" for="mfin">Fine dell'intervento ${N}</label>${oraBox('mfin', '', 'dalle ' + hhmm(f.start) + '<br>alle ' + hhmm(Date.now()))}<div class="hint">Orario scritto a mano: segnato come <b>dichiarato</b>. L'intervento ${N + 1} parte da qui.</div></div>`}</div>
@@ -2322,8 +2341,9 @@ function closeSheet(f, opt = {}) {
       fb.hidden = !r; if (r) { fb.className = 'tfb ' + (r.ko ? 'ko' : 'ok'); fb.innerHTML = r.ko || r.ok; } cbarUpd(); };
     oraBind('tini', null, pair); oraBind('tfin', null, pair); }
   { const lo = $('#clotto'), op = f.lotto && f.lotto !== 'undefined' ? String(f.lotto) : '', h0 = $('#lhint').innerHTML;
-    lo.addEventListener('input', () => { const v = lo.value.trim(), c = $('#lcnt');
-      c.className = 'lcnt ' + (LOTTO_OK(v) ? 'ok' : 'ko'); c.textContent = !v ? '' : /\D/.test(v) ? 'solo cifre' : v.length + ' cifre' + (LOTTO_OK(v) ? ' ✓' : '');
+    lottoBind('clotto');
+    lo.addEventListener('input', () => { const v = LOTTO_NORM(lo.value), c = $('#lcnt'), cif = v.replace(/[A-Z]$/, '');
+      c.className = 'lcnt ' + (LOTTO_OK(v) ? 'ok' : 'ko'); c.textContent = !v ? '' : /\D/.test(cif) ? 'solo cifre + 1 lettera' : cif.length + ' cifre' + (v !== cif ? ' + ' + v.slice(-1) : '') + (LOTTO_OK(v) ? ' ✓' : '');
       $('#lhint').innerHTML = LOTTO_OK(v) && op && v !== op ? `Diverso da quello d'apertura (${esc(op)}): va bene, vale questo.` : h0; }); }
   $('#sheet .sheet').addEventListener('input', () => setTimeout(cbarUpd, 0));
   $('#sheet .sheet').addEventListener('click', () => setTimeout(cbarUpd, 0));
@@ -2409,7 +2429,7 @@ function closeSheet(f, opt = {}) {
     }
     const multi = C.multiOk ? 'Avviso «' + C.multiOk + '» · il tecnico ha confermato: un intervento solo' : undefined;
     const grp = CONT || f.gruppo ? f.gruppo || f.id : undefined, giro = grp ? N : undefined;
-    const lotto = $('#clotto').value.trim();
+    const lotto = LOTTO_NORM($('#clotto').value);
     if (REG) enqueue({ action: 'open', id: f.id, code: f.code, linea: f.linea, macchina: f.macchina, lotto, ts: ini, turno: turnoOf(ini), manutentore: S.man, foto: '', dichiarato: true, reg: now, gruppo: grp, giro });
     enqueue({ action: 'close', id: f.id, ts: fin, inizio: FILL && dich && ini !== f.start ? ini : undefined, manutentore: S.man, categoria: C.cat, intervento: C.int, guasto: C.guasto, causa: C.causa || undefined, proposta: gprop || undefined,
       altro, pezzo: sost() ? $('#pezzo').value.trim() : '', lotto, foto: C.img ? toJpeg(C.img, C.circles) : '', dichiarato: dich || undefined, reg: now, gruppo: grp, giro, multi });

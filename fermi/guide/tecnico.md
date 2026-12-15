@@ -118,5 +118,5 @@ L'app si aggiorna da sola ogni minuto. Vuoi vedere **subito** se un collega ha a
 - **Un fermo per volta per macchina**, aperto e chiuso con il QR.
 - **Mai lasciare un fermo aperto** a fine turno: arriva un avviso al coordinatore.
 - **Descrizione sempre**: il passaggio di turno si scrive da solo con quello che registri, e i fermi senza descrizione compaiono con il tuo nome in "Da sistemare".
-- Il **lotto** è obbligatorio.
+- Il **lotto** è obbligatorio: solo cifre. Se è un **sottolotto** (es. 460206A) tocca **+ aggiungi lettera (sottolotto)** sotto il campo: compare la tastiera con le lettere e scrivi tu la lettera finale (una sola). L'app non propone lettere. Compare un avviso giallo: controlla che la lettera sia giusta.
 - Problemi con l'app? Chiudila del tutto e riaprila con la rete. Se continua, avvisa il coordinatore.

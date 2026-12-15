@@ -645,9 +645,24 @@ console.log('\nKPI Confronto: due periodi, linea per linea, Filling e Packaging 
   sheets.Fermi = new Sheet('Fermi', [ctx.HEAD.slice(),
     riga('a', [3, 9], 8, 30, 'LINP', 'ASTUCCIATRICE', 'LINP-01', '100'), riga('b', [4, 9], 8, 30, 'LINP', 'ASTUCCIATRICE', 'LINP-01', '100'), riga('c', [5, 9], 8, 10, 'LINQ', 'CARTONATRICE', 'LINQ-01', '200'),
     riga('d', [3, 10], 8, 10, 'LINP', 'ASTUCCIATRICE', 'LINP-01', '101'), riga('e', [4, 10], 8, 20, 'LINP', 'ASTUCCIATRICE', 'LINP-01', '102')]);
-  const R = ctx.kpiConfrontoCalcola_(ctx.SpreadsheetApp.getActiveSpreadsheet(), 'PACKAGING', pO, pN);
+  // Programma: lotti prodotti (non quelli dei fermi). Colore del testo: rosa/viola = solo Packaging, verde = convalida (esclusa)
+  sheets.Equipment.rows.push(['LINP-02', 'LINP', 'Filling', 'RIEMPITRICE', 'SI']);
+  const g = (m, d) => new D(2026, m, d), NERO = '#000000', ROSA = '#cc66ff', VERDE = '#00b050';
+  sheets.Programma = new Sheet('Programma', [['Programma'], ['', g(9, 3), g(9, 10), g(9, 20), g(9, 30), g(10, 2), g(10, 5), g(10, 10), g(10, 12)],
+    ['linp prep', '500099', '', '', '', '', '', '', ''],
+    ['linp', 'prodotto 500001 13.500', 'prodotto 500002', 'convalida 500004', 'prodotto 500009', 'prodotto 500009', 'prodotto 500003', 'prodotto 500003A', 'mf 2626 · prodotto 500005']]);
+  sheets.Programma.fc = [[], [], [], [NERO, NERO, NERO, VERDE, NERO, NERO, NERO, NERO, ROSA]];
+  const ssK = ctx.SpreadsheetApp.getActiveSpreadsheet();
+  const lp = (p, a) => ctx.lottiProgramma_(ssK, p, a, 'LINP');
+  ok(lp(pO, 'PACKAGING').n === 3, 'Programma ottobre: 500001, 500002 e 500009 (su due mesi: conta nel primo giorno); esclusi «prep» e la convalida verde; 13.500 non è un lotto');
+  ok(lp(pN, 'PACKAGING').n === 3 && lp(pN, 'PACKAGING').sotto === 1, 'Programma novembre Packaging: 500003, 500003A (sottolotto) e 500005 (rosa); il codice MF a 4 cifre no');
+  ok(lp(pN, 'FILLING').n === 2, 'Programma novembre Filling: il lotto rosa (solo Packaging) non conta');
+  const R = ctx.kpiConfrontoCalcola_(ssK, 'PACKAGING', pO, pN);
   const s1 = R.find(r => r.linea === 'LINP'), tu = R.find(r => r.linea === 'TUTTE');
-  ok(s1 && s1.A.n === 2 && s1.A.occ === 2 && s1.B.n === 2 && s1.B.occ === 1, 'LINP: ottobre 2 fermi su 1 lotto (occ 2), novembre 2 fermi su 2 lotti (occ 1)');
+  ok(s1 && s1.A.n === 2 && s1.A.lotti === 3 && Math.abs(s1.A.occ - 2 / 3) < 1e-9 && s1.B.n === 2 && s1.B.lotti === 3 && Math.abs(s1.B.occ - 2 / 3) < 1e-9,
+    'LINP: occurrancy = fermi ÷ lotti del Programma (ottobre 2/3, novembre 2/3), non dei lotti con fermi');
+  ok(s1.A.lottiFermi === 1 && s1.B.lottiFermi === 2 && s1.B.sottolotti === 1, 'si conservano anche i lotti con fermi e il numero di sottolotti');
+  ok(!R.find(r => r.linea === 'LINQ').A.lotti && R.find(r => r.linea === 'LINQ').A.occ === '', 'linea senza lotti nel Programma: N° lotti e occurrancy vuoti');
   ok(Math.round(s1.A.mttr * 1440) === 30 && Math.round(s1.B.mttr * 1440) === 15, 'MTTR per periodo: 30 → 15 minuti');
   ok(tu && tu.A.n === 3 && tu.B.n === 2 && R[R.length - 1].linea === 'TUTTE', 'riga «Tutte le linee» dell\'area in fondo');
   ok(!R.some(r => r.linea === 'LIND' && r.A.n), 'solo le linee dell\'area scelta (Packaging)');
@@ -666,5 +681,13 @@ console.log('\nGuasti: righe con un codice che in Equipment non esiste');
   const l = ctx.guastiSenzaMacchina_(ctx.SpreadsheetApp.getActiveSpreadsheet());
   ok(l.length === 2 && l[0].code === 'LINQ-11' && l[0].forse === 'LINQ-111' && l[0].riga === 4, '«LINQ-11» segnalato, con il suggerimento LINQ-111 (dal nome nel promemoria)');
   ok(l[1].code === 'LINQ-04' && l[1].forse === 'LINQ-111', 'codice vecchio (prima del cambio ITEM): suggerito quello nuovo');
+}
+console.log('\nLotto con lettera finale (sottolotto)');
+{
+  const { ctx } = nuovo();
+  ok(ctx.lotto_('460206') === '460206' && ctx.lotto_('012345') === '012345', 'lotto di sole cifre: accettato, zeri iniziali intatti');
+  ok(ctx.lotto_('460206A') === '460206A' && ctx.lotto_(' 460206b ') === '460206B', 'lotto con una lettera finale: accettato e scritto in maiuscolo');
+  const no = v => { try { ctx.lotto_(v); return false; } catch (e) { return true; } };
+  ok(['460206AB', 'A460206', '4602A06', '460', ''].every(no), 'rifiutati: due lettere, lettera all\'inizio o in mezzo, troppo corto, vuoto');
 }
 fine('Script');
