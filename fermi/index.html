@@ -387,10 +387,7 @@ textarea.field{min-height:64px;resize:vertical}
 .when button[aria-pressed="true"]{border-color:var(--crit);background:var(--crit-soft);color:var(--crit)}
 .when button[aria-pressed="true"] small{color:var(--crit)}
 .lottobig{font:600 24px var(--mono);letter-spacing:.06em;text-align:center}
-.lletr{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted)}
-.lletr button{min-width:40px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:inherit;font:600 15px var(--mono)}
-.lletr button[aria-pressed="true"]{background:var(--amber-soft);border-color:var(--amber);color:var(--amber-ink)}
-.lletr .lno{font:500 12px var(--body);padding:0 10px}
+.ladd{display:block;margin-top:6px;font-size:13px}
 .lsub{margin-top:8px;background:var(--amber-soft);border:1px solid var(--amber);border-radius:var(--r);padding:8px 10px;font-size:13px;color:var(--amber-ink)}
 @media (prefers-reduced-motion:no-preference){.scrim.mid .sheet{animation:pop .16s ease-out}@keyframes pop{from{transform:scale(.96);opacity:.5}}}
 @media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
@@ -2055,20 +2052,16 @@ const LOTTO_NORM = v => String(v || '').trim().toUpperCase();
 const LOTTO_OK = v => /^\d{4,10}[A-Z]?$/.test(LOTTO_NORM(v));
 const LOTTO_SUB = v => /^\d{4,10}[A-Z]$/.test(LOTTO_NORM(v));
 const LOTTO_MSG = 'Il numero di lotto è obbligatorio (solo cifre, al massimo una lettera finale): senza lotto il fermo non si può registrare.';
-const LOTTO_LETTERE = ['A', 'B', 'C', 'D'];
-// Sotto il campo lotto: tastini per la lettera finale (il tastierino resta numerico) e avviso giallo per il sottolotto
-const lottoExtra = id => `<div class="lletr" data-for="${id}"><span>Sottolotto:</span>${LOTTO_LETTERE.map(l => `<button type="button" data-l="${l}" aria-pressed="false">${l}</button>`).join('')}<button type="button" data-l="" class="lno" hidden aria-label="Togli la lettera">✕ togli</button></div>
+// Sotto il campo lotto: «+ aggiungi lettera» passa alla tastiera con le lettere (di solito resta il tastierino numerico).
+// Nessuna lettera proposta: la scrive il tecnico. Con la lettera compare l'avviso giallo del sottolotto.
+const lottoExtra = id => `<button type="button" class="linkbtn ladd" data-for="${id}">+ aggiungi lettera (sottolotto)</button>
   <div class="lsub" id="${id}-sub" hidden>Sottolotto <b></b>: controlla che la lettera sia giusta.</div>`;
 function lottoBind(id) {
-  const lo = $('#' + id), box = $(`.lletr[data-for="${id}"]`), av = $('#' + id + '-sub');
-  const upd = () => { const v = LOTTO_NORM(lo.value), let_ = LOTTO_SUB(v) ? v.slice(-1) : '';
-    box.querySelectorAll('[data-l]').forEach(b => { if (b.dataset.l) b.setAttribute('aria-pressed', String(b.dataset.l === let_)); });
-    box.querySelector('.lno').hidden = !let_;
-    av.hidden = !let_; if (let_) av.querySelector('b').textContent = v; };
+  const lo = $('#' + id), add = $(`.ladd[data-for="${id}"]`), av = $('#' + id + '-sub');
+  const upd = () => { const v = LOTTO_NORM(lo.value), sub = LOTTO_SUB(v);
+    av.hidden = !sub; if (sub) av.querySelector('b').textContent = v; };
   lo.addEventListener('input', () => { const v = lo.value.toUpperCase().replace(/[^0-9A-Z]/g, ''); if (v !== lo.value) lo.value = v; upd(); });
-  box.querySelectorAll('[data-l]').forEach(b => b.onclick = () => {
-    lo.value = LOTTO_NORM(lo.value).replace(/[A-Z]+$/, '') + b.dataset.l;
-    lo.dispatchEvent(new Event('input', { bubbles: true })); });
+  add.onclick = () => { lo.setAttribute('inputmode', 'text'); lo.setAttribute('autocapitalize', 'characters'); add.hidden = true; lo.blur(); lo.focus(); };
   upd();
 }
 function openSheet(eq) {

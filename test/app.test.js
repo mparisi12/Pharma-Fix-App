@@ -604,29 +604,31 @@ const LOTTO_AUTO = () => document.addEventListener('click', e => { const g = e.t
     const r = await p.evaluate(async () => {
       const w = ms => new Promise(x => setTimeout(x, ms)), q = s => document.querySelector(s), scrivi = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
       window.__lottoManuale = true; const out = {}, inviati = [], enq0 = window.enqueue; window.enqueue = op => { inviati.push({ ...op }); return enq0(op); };
-      // apertura: tastierino numerico + tasto lettera
+      // apertura: tastierino numerico; la lettera non è proposta, si aggiunge
       closeSh(); openSheet(eqBy('LIND-05') || { code: 'LIND-05', linea: 'LIND', macchina: 'BILANCIA', area: 'Packaging' }); await w(150);
       const lo = q('#lotto'); out.tastierino = lo.getAttribute('inputmode');
+      out.nessunaProposta = !document.querySelector('#sheet [data-l]') && !/\d{6}[A-Z]/.test(lo.value);
       scrivi(lo, '460206'); out.avvisoSenza = q('#lotto-sub').hidden;
-      q('.lletr[data-for="lotto"] [data-l="A"]').click(); out.conA = lo.value; out.avvisoCon = !q('#lotto-sub').hidden && /460206A/.test(q('#lotto-sub').textContent);
-      q('.lletr[data-for="lotto"] [data-l="B"]').click(); out.conB = lo.value;
-      q('.lletr[data-for="lotto"] .lno').click(); out.tolta = lo.value; out.avvisoTolto = q('#lotto-sub').hidden;
-      scrivi(lo, '460206c'); out.minuscola = lo.value;
+      q('.ladd[data-for="lotto"]').click(); out.tastiera = lo.getAttribute('inputmode'); out.linkNascosto = q('.ladd[data-for="lotto"]').hidden;
+      scrivi(lo, '460206a'); out.minuscola = lo.value; out.avvisoCon = !q('#lotto-sub').hidden && /460206A/.test(q('#lotto-sub').textContent);
+      scrivi(lo, '460206'); out.avvisoTolto = q('#lotto-sub').hidden;
+      scrivi(lo, '460206C');
       q('#sheet #go').click(); await w(200);
       out.aperto = inviati.find(o => o.action === 'open'); closeSh();
       // chiusura
       closeSheet({ id: 'LL1', code: 'LIND-04', linea: 'LIND', macchina: 'ASTUCCIATRICE', start: Date.now() - 600000, stato: 'APERTO', lotto: '460206', man: S.man, apertoDa: S.man }); await w(200);
       q('#gua [data-v="SENSORE"]').click(); q('#int [data-v="REGOLAZIONE"]').click(); scrivi(q('#altro'), 'regolato sensore');
       const cl = q('#clotto'); scrivi(cl, '4602XY'); out.koTesto = q('#lcnt').textContent; out.koOk = LOTTO_OK(cl.value);
-      scrivi(cl, '460206'); q('.lletr[data-for="clotto"] [data-l="D"]').click(); out.cnt = q('#lcnt').textContent; out.avvisoChiusura = !q('#clotto-sub').hidden;
+      q('.ladd[data-for="clotto"]').click(); scrivi(cl, '460206d'); out.cnt = q('#lcnt').textContent; out.avvisoChiusura = !q('#clotto-sub').hidden;
       q('#go').click(); await w(300);
       out.chiuso = inviati.find(o => o.action === 'close'); out.cerr = q('#err') && !q('#err').hidden ? q('#err').textContent : ''; closeSh(); window.__lottoManuale = false; window.enqueue = enq0;
       return out;
     });
     ok(r.tastierino === 'numeric', 'il campo lotto apre ancora il tastierino numerico');
-    ok(r.avvisoSenza && r.conA === '460206A' && r.avvisoCon, 'apertura: il tasto A aggiunge la lettera e compare l\'avviso giallo del sottolotto');
-    ok(r.conB === '460206B' && r.tolta === '460206' && r.avvisoTolto, 'un\'altra lettera sostituisce la prima; «✕ togli» la toglie e l\'avviso sparisce');
-    ok(r.minuscola === '460206C' && r.aperto && r.aperto.lotto === '460206C', 'lettera scritta minuscola: diventa maiuscola e il fermo si apre con 460206C');
+    ok(r.nessunaProposta, 'nessuna lettera proposta: il campo resta come lo scrive il tecnico');
+    ok(r.avvisoSenza && r.tastiera === 'text' && r.linkNascosto, '«+ aggiungi lettera» passa alla tastiera con le lettere');
+    ok(r.minuscola === '460206A' && r.avvisoCon && r.avvisoTolto, 'lettera minuscola → maiuscola, avviso giallo; tolta la lettera l\'avviso sparisce');
+    ok(r.aperto && r.aperto.lotto === '460206C', 'il fermo si apre con 460206C');
     ok(!r.koOk && /lettera/.test(r.koTesto), 'due lettere o lettere in mezzo: lotto non valido');
     ok(r.cnt === '6 cifre + D ✓' && r.avvisoChiusura && r.chiuso && r.chiuso.lotto === '460206D', 'chiusura: 460206D accettato, avviso giallo, inviato con la lettera' + (r.chiuso ? '' : ' [' + r.cnt + ' | ' + r.cerr + ']'));
   }

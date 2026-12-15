@@ -291,7 +291,7 @@ function buildKpi_(ss, keep) {
   sh.getRange('D6:D7').setBackground(Y).setNumberFormat('dd/MM/yyyy');
 
   if (sh.getMaxColumns() < KPI_C2 + 4) sh.insertColumnsAfter(sh.getMaxColumns(), KPI_C2 + 4 - sh.getMaxColumns());
-  sh.getRange('A9:K9').setValues([['N° fermi (macchina ferma)', 'Tempo di fermo', 'MTTR per intervento (senza micro)', 'N° lotti', 'Occurrancy (fermi/lotti)',
+  sh.getRange('A9:K9').setValues([['N° fermi (macchina ferma)', 'Tempo di fermo', 'MTTR per intervento (senza micro)', 'N° lotti (Programma)', 'Occurrancy (fermi/lotti)',
     'Ore funzionamento (vuoto = stima)', 'MTBF (h, sui fermi)', 'Guasto n°1 · RFR', 'Micro-interventi (< ' + MICRO_MIN + ' min)', 'N° interventi', 'Durata media di un fermo']])
     .setFontWeight('bold').setBackground(H).setWrap(true).setVerticalAlignment('middle');
   sh.getRange('A10:K10').setFontSize(14).setFontWeight('bold').setHorizontalAlignment('center');
@@ -392,6 +392,70 @@ function sistemaDate_() {
   return n;
 }
 
+// ---------- Lotti dal Programma (per N° lotti e Occurrancy) ----------
+// Regole decise il 12/12/2026:
+// - righe: solo «rip» e «spl1/spl2»; le «prep» (preparazione) le scarta già lineaProg_
+// - lotto = 6 cifre, con al massimo una lettera finale; 460206A è un sottolotto e conta a parte
+// - colore del TESTO: viola o rosa = solo Packaging; verde = lotti di convalida, non contano;
+//   tutti gli altri colori (nero, rosso, azzurro MF…) = Filling e Packaging
+// - MF: hanno codici a 4 cifre, quindi non vengono presi (un lotto a 6 cifre nella stessa cella sì)
+// - un lotto su più giorni conta una volta sola, nel periodo del suo PRIMO giorno in programma
+//   (in Packaging, se ha celle viola/rosa, il primo giorno di quelle: è il confezionamento)
+const PROG_SOLO_PACK = ['#cc66ff', '#cc99ff'];   // viola / rosa
+const PROG_CONVALIDA = ['#00b050'];              // verde
+const LOTTO_RE = /(?<![\dA-Za-z.,])\d{6}(?:[A-Za-z](?![A-Za-z]))?(?![\d.,])/g;
+let PROG_LOTTI_MEMO = null;
+function programmaLotti_(ss) {
+  if (PROG_LOTTI_MEMO) return PROG_LOTTI_MEMO;
+  const out = PROG_LOTTI_MEMO = [];
+  const sh = ss.getSheets().find(s => /^programma/i.test(s.getName()));
+  if (!sh || sh.getLastRow() < 3) return out;
+  const rg = sh.getDataRange(), v = rg.getValues(), col = rg.getFontColors();
+  const linee = [...new Set(equipment_(ss).map(e => String(e.linea).trim()))];
+  const data = x => x instanceof Date && x.getFullYear() >= 2000 ? x : null;
+  let hr = -1, best = 0; // riga delle date: quella con più date (come in programmaTutto_)
+  v.slice(0, 10).forEach((r, i) => { const n = r.filter(data).length; if (n > best) { best = n; hr = i; } });
+  if (hr < 0 || best < 7) return out;
+  const date = v[hr].map(x => data(x) ? Utilities.formatDate(x, TZ, 'yyyy-MM-dd') : '');
+  for (let i = hr + 1; i < v.length; i++) {
+    const l = lineaProg_(v[i][0], linee); if (!l) continue;
+    for (let j = 1; j < v[i].length; j++) {
+      if (!date[j]) continue;
+      const t = String(v[i][j]); if (!t.trim()) continue;
+      const c = String(col[i][j] || '').toLowerCase();
+      if (PROG_CONVALIDA.indexOf(c) >= 0) continue;
+      const trovati = lottiNelTesto_(t); if (!trovati.length) continue;
+      const soloPack = PROG_SOLO_PACK.indexOf(c) >= 0;
+      trovati.forEach(x => out.push({ linea: l, giorno: date[j], lotto: x, soloPack: soloPack }));
+    }
+  }
+  return out;
+}
+function lottiNelTesto_(t) { return (String(t).match(LOTTO_RE) || []).map(x => x.toUpperCase()); }
+// Lotti della linea (o TUTTE) e dell'area con il primo giorno in programma dentro il periodo (fino a oggi)
+function lottiProgramma_(ss, p, area, linea) {
+  const ok = new Set(equipment_(ss).filter(e => String(e.area).trim().toUpperCase() === area)
+    .map(e => String(e.linea).trim()).filter(l => linea === 'TUTTE' || l === linea));
+  // Packaging: se il lotto ha celle viola/rosa (confezionamento separato), il primo giorno si prende solo da quelle
+  const primo = {}, primoPack = {}, prima = (m, x) => { if (!m[x.lotto] || x.giorno < m[x.lotto]) m[x.lotto] = x.giorno; };
+  programmaLotti_(ss).forEach(x => {
+    if (!ok.has(x.linea)) return;
+    if (x.soloPack) { if (area === 'PACKAGING') prima(primoPack, x); return; }
+    prima(primo, x);
+  });
+  Object.keys(primoPack).forEach(k => { primo[k] = primoPack[k]; });
+  const da = Utilities.formatDate(p.from, TZ, 'yyyy-MM-dd'), fine = new Date(Math.min(p.toEnd.getTime(), Date.now()));
+  const a = Utilities.formatDate(new Date(fine.getTime() - 1), TZ, 'yyyy-MM-dd');
+  const dentro = Object.keys(primo).filter(k => primo[k] >= da && primo[k] <= a);
+  return { n: dentro.length, sotto: dentro.filter(k => /[A-Z]$/.test(k)).length };
+}
+// Prova dal menu Estensioni → Apps Script: scrive nel log i lotti per linea e mese (Filling e Packaging)
+function provaLottiProgramma() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), m = {};
+  programmaLotti_(ss).forEach(x => { const k = x.giorno.slice(0, 7) + ' ' + x.linea + (x.soloPack ? ' (solo pack)' : ''); (m[k] = m[k] || new Set()).add(x.lotto); });
+  Object.keys(m).sort().forEach(k => Logger.log(k + ': ' + m[k].size + ' lotti'));
+}
+
 // Ore di funzionamento stimate dal Programma: giorni (nel periodo, fino a oggi) in cui la linea ha qualcosa in programma × ORE_GIORNO
 function oreStimate_(ss, p, area, linea) {
   const prog = programmaTutto_(ss), eq = equipment_(ss).filter(e => String(e.area).toUpperCase() === area);
@@ -434,7 +498,9 @@ function calcolaKpi_(vals, f) {
       causa: String((f.cause && f.cause[ix]) || '').trim() || '(non indicata)', int: (u => u === 'RIAVVIO' ? 'RIPRISTINO' : u || '(vuoto)')(String(r[C.INT - 1]).trim().toUpperCase()) });
   });
   const n = rows.length, tot = rows.reduce((a, x) => a + x.dur, 0), nF = new Set(rows.map(x => x.g)).size; // n = interventi, nF = fermi (macchina ferma)
-  const lotti = new Set(rows.map(x => x.lotto).filter(Boolean)).size;
+  // N° lotti: dal Programma (lottiProgramma_), non dal foglio Fermi, che conosce solo i lotti con almeno un fermo
+  const lottiFermi = new Set(rows.map(x => x.lotto).filter(Boolean)).size;
+  const lotti = f.lottiProg ? f.lottiProg.n : '';
   const grp = (key) => { const m = {}; rows.forEach(x => { const k = key(x); m[k] = m[k] || { n: 0, t: 0 }; m[k].n++; m[k].t += x.dur; }); return m; };
   const g = grp(x => intGuasto_(x.int, x.guasto));
   let cum = 0;
@@ -456,7 +522,7 @@ function calcolaKpi_(vals, f) {
   const tab = (key, conT) => { const m = grp(key); return Object.keys(m).map(k => conT ? [k, m[k].n, m[k].t * 24, m[k].n / n, tot ? m[k].t / tot : 0] : [k, m[k].n, m[k].t * 24, m[k].n / n])
     .sort((a, b) => (a[0].charAt(0) === '(') - (b[0].charAt(0) === '(') || b[2] - a[2]); };
   const oreOk = f.ore !== '' && f.ore != null && !isNaN(Number(f.ore)) && Number(f.ore) > 0;
-  return { n: nF, nInt: n, durFermo: nF ? tot / nF : '', tot: tot, mttr: norm.length ? totN / norm.length : '', lotti: lotti, occ: lotti ? nF / lotti : '', micro: micro.length,
+  return { n: nF, nInt: n, durFermo: nF ? tot / nF : '', tot: tot, mttr: norm.length ? totN / norm.length : '', lotti: lotti, lottiFermi: lottiFermi, sottolotti: f.lottiProg ? f.lottiProg.sotto : '', occ: lotti ? nF / lotti : '', micro: micro.length,
     perCausa: n ? tab(x => x.causa, true) : [], perInt: n ? tab(x => x.int, false) : [],
     mtbf: (nF && oreOk) ? Number(f.ore) / nF : '',
     top: pareto.length ? pareto[0][0] + ' · ' + Math.round(pareto[0][4] * 100) + '%' : '',
@@ -506,8 +572,9 @@ function aggiornaValoriKpi() {
   const oreIn = sh.getRange('F10').getValue(), manuali = oreIn !== '' && oreIn != null && !isNaN(Number(oreIn)) && Number(oreIn) > 0;
   let ore = manuali ? Number(oreIn) : '', stima = null;
   if (!manuali) { try { stima = oreStimate_(ss, p, area, linea); ore = stima.ore || ''; } catch (e) { Logger.log(e); } }
+  let lp = null; try { lp = lottiProgramma_(ss, p, area, linea); } catch (e) { Logger.log(e); }
   const k = calcolaKpi_(vals, { from: p.from, toEnd: p.toEnd, linea: linea, area: area, aree: aree, code: mSel === 'TUTTE' ? '' : mSel.split(' · ')[0],
-    ore: ore, cause: cause, gruppi: gruppiCol_(fsh, last) });
+    ore: ore, lottiProg: lp, cause: cause, gruppi: gruppiCol_(fsh, last) });
   sh.getRange('F11').setValue(manuali ? 'ore scritte a mano (cancella la cella per tornare alla stima)'
     : stima && stima.ore ? 'stima: ' + stima.giorni + ' giorni con lotti nel Programma × ' + ORE_GIORNO + ' h = ' + stima.ore + ' h' + (stima.linee > 1 ? ' (' + stima.linee + ' linee)' : '') + '. Scrivi qui le ore vere se le hai.'
     : 'nessun lotto nel Programma per il periodo: scrivi qui le ore di funzionamento').setFontColor('#5a6873').setFontSize(9).setWrap(true);
@@ -582,8 +649,9 @@ function kpiConfrontoCalcola_(ss, area, pA, pB) {
   const cause = last > 1 && fsh.getMaxColumns() >= C.CAUSA ? fsh.getRange(2, C.CAUSA, last - 1, 1).getValues().map(x => x[0]) : [];
   const gruppi = gruppiCol_(fsh, last);
   const linee = Array.from(new Set(equipment_(ss).filter(e => String(e.area).toUpperCase() === area).map(e => String(e.linea).trim()).filter(Boolean))).sort();
-  const uno = (p, linea) => { let ore = ''; try { ore = oreStimate_(ss, p, area, linea).ore || ''; } catch (e) { Logger.log(e); }
-    return calcolaKpi_(vals, { from: p.from, toEnd: p.toEnd, linea: linea, area: area, aree: aree, code: '', ore: ore, cause: cause, gruppi: gruppi }); };
+  const uno = (p, linea) => { let ore = '', lp = null; try { ore = oreStimate_(ss, p, area, linea).ore || ''; } catch (e) { Logger.log(e); }
+    try { lp = lottiProgramma_(ss, p, area, linea); } catch (e) { Logger.log(e); }
+    return calcolaKpi_(vals, { from: p.from, toEnd: p.toEnd, linea: linea, area: area, aree: aree, code: '', ore: ore, lottiProg: lp, cause: cause, gruppi: gruppi }); };
   return linee.map(l => ({ linea: l, A: uno(pA, l), B: uno(pB, l) })).concat([{ linea: 'TUTTE', A: uno(pA, 'TUTTE'), B: uno(pB, 'TUTTE') }]);
 }
 function kpiConfrontoBuild_(ss) {
@@ -633,7 +701,7 @@ function aggiornaKpiConfronto() {
   const H = '#dfe7ec';
   sh.getRange(t - 1, 1).setValue('Linea').setFontWeight('bold').setBackground(H);
   K.forEach(([n], i) => sh.getRange(t - 1, 2 + i * 3, 1, 3).merge().setValue(n).setFontWeight('bold').setBackground(H).setHorizontalAlignment('center'));
-  sh.getRange(t - 1, 2 + K.length * 3, 1, 2).merge().setValue('N° lotti').setFontWeight('bold').setBackground(H).setHorizontalAlignment('center');
+  sh.getRange(t - 1, 2 + K.length * 3, 1, 2).merge().setValue('N° lotti (Programma)').setFontWeight('bold').setBackground(H).setHorizontalAlignment('center');
   sh.getRange(t, 1, 1, nc).setValues([[area === 'FILLING' ? 'Filling' : 'Packaging'].concat(...K.map(() => [la, lb, 'Δ']), [la, lb])]).setFontWeight('bold').setBackground(H).setHorizontalAlignment('center');
   const vuoto = v => v === '' || v == null || isNaN(Number(v));
   const out = [], bg = [];
@@ -654,7 +722,7 @@ function aggiornaKpiConfronto() {
     ['Come si conta:'],
     ['• Fermo = la macchina ferma, dall\'apertura a quando riparte. Se nello stesso fermo si fanno più interventi conta 1 (colonna «Fermo n.» del foglio Fermi).'],
     ['• Intervento = ogni riga del foglio Fermi. N° interventi ≥ N° fermi.'],
-    ['• Occurrancy = fermi ÷ lotti · MTBF = ore di funzionamento ÷ fermi · MTTR = durata media di un intervento (senza i micro-interventi sotto i ' + MICRO_MIN + ' minuti) · Tempo di fermo = somma delle durate degli interventi.'],
+    ['• Occurrancy = fermi ÷ lotti in programma (righe «rip» e «spl»; viola/rosa = solo Packaging; verdi = convalide, escluse; un lotto conta nel periodo del suo primo giorno) · MTBF = ore di funzionamento ÷ fermi · MTTR = durata media di un intervento (senza i micro-interventi sotto i ' + MICRO_MIN + ' minuti) · Tempo di fermo = somma delle durate degli interventi.'],
     ['Δ = variazione da A a B. Verde = migliora (meno fermi, occurrancy più bassa, MTBF più alto, MTTR più corto), rosso = peggiora; sotto il 5% resta bianco.'],
     ['MTBF stimato dal Programma (giorni con lotti × ' + ORE_GIORNO + ' h); vuoto se nel Programma non ci sono lotti per quella linea.'],
     [pA.inCorso || pB.inCorso ? '⚠ ' + (pB.inCorso ? lb : la) + ' è in corso (fino a oggi): Occurrancy, MTBF e MTTR si confrontano; N° fermi, N° interventi e tempo di fermo no (meno giorni), per questo il loro Δ non è colorato.'
@@ -2116,7 +2184,7 @@ function equipment_(ss) {
   if (EQ_MEMO) return EQ_MEMO;
   const eqv = ss.getSheetByName(SH_EQ).getDataRange().getValues().slice(1);
   return EQ_MEMO = eqv.filter(r => r[0] && String(r[4]).toUpperCase() !== 'NO')
-    .map(r => Object.assign({ code: String(r[0]).trim(), linea: String(r[1]), area: String(r[2]), macchina: String(r[3]) },
+    .map(r => Object.assign({ code: String(r[0]).trim(), linea: String(r[1]), area: String(r[2]).trim(), macchina: String(r[3]) },
       String(r[EQ_PREC - 1] || '').trim() ? { prec: String(r[EQ_PREC - 1]).split(/[,;\s]+/).filter(Boolean) } : {}));
 }
 
