@@ -667,4 +667,12 @@ console.log('\nGuasti: righe con un codice che in Equipment non esiste');
   ok(l.length === 2 && l[0].code === 'LINQ-11' && l[0].forse === 'LINQ-111' && l[0].riga === 4, '«LINQ-11» segnalato, con il suggerimento LINQ-111 (dal nome nel promemoria)');
   ok(l[1].code === 'LINQ-04' && l[1].forse === 'LINQ-111', 'codice vecchio (prima del cambio ITEM): suggerito quello nuovo');
 }
+console.log('\nLotto con lettera finale (sottolotto)');
+{
+  const { ctx } = nuovo();
+  ok(ctx.lotto_('460206') === '460206' && ctx.lotto_('012345') === '012345', 'lotto di sole cifre: accettato, zeri iniziali intatti');
+  ok(ctx.lotto_('460206A') === '460206A' && ctx.lotto_(' 460206b ') === '460206B', 'lotto con una lettera finale: accettato e scritto in maiuscolo');
+  const no = v => { try { ctx.lotto_(v); return false; } catch (e) { return true; } };
+  ok(['460206AB', 'A460206', '4602A06', '460', ''].every(no), 'rifiutati: due lettere, lettera all\'inizio o in mezzo, troppo corto, vuoto');
+}
 fine('Script');

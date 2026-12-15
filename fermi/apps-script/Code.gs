@@ -2348,10 +2348,10 @@ function openFermo_(p) {
   return { row: r };
 }
 
-// Lotto obbligatorio: solo cifre, da 4 a 10
+// Lotto obbligatorio: da 4 a 10 cifre, con al massimo una lettera finale (sottolotto, es. 460206A)
 function lotto_(v) {
-  const s = String(v == null ? '' : v).trim();
-  if (!/^\d{4,10}$/.test(s)) throw new Error('Lotto obbligatorio: inserisci il numero di lotto');
+  const s = String(v == null ? '' : v).trim().toUpperCase();
+  if (!/^\d{4,10}[A-Z]?$/.test(s)) throw new Error('Lotto obbligatorio: inserisci il numero di lotto (cifre, al massimo una lettera finale)');
   return s; // testo: gli zeri iniziali (es. 012345) non si perdono
 }
 // Lotti scritti come numero dalle versioni precedenti: tornano testo a 6 cifre (012345). Gira da solo una volta.

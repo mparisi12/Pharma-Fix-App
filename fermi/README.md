@@ -171,7 +171,7 @@ L'accesso resta finché si usa l'app: ogni apertura lo rinnova, si rifà solo do
 
 ### Aprire un fermo (~10 secondi)
 1. **Scansiona QR** e inquadra l'etichetta sulla macchina. (In alternativa: fotocamera normale del telefono sul QR, oppure **Fotografa QR**, oppure **Scegli macchina a mano**.) Si apre la **pagina della macchina** e, se non c'è già un fermo in corso, subito sopra il riquadro centrale **Apri fermo** (dalla home il pulsante si chiama **APRI FERMO MACCHINA**).
-2. Nel riquadro controlla la macchina, il **lotto** (è già scritto quello dell'ultimo fermo sulla linea) e **Quando si è fermata?**: **ADESSO**, oppure **SCEGLI ORARIO** se la macchina si è fermata prima (ora del turno in corso, o di quello appena finito entro 2 ore dal cambio turno; l'inizio viene segnato come *dichiarato*). **Il lotto è obbligatorio** (solo cifre): senza, il fermo non si apre.
+2. Nel riquadro controlla la macchina, il **lotto** (è già scritto quello dell'ultimo fermo sulla linea) e **Quando si è fermata?**: **ADESSO**, oppure **SCEGLI ORARIO** se la macchina si è fermata prima (ora del turno in corso, o di quello appena finito entro 2 ore dal cambio turno; l'inizio viene segnato come *dichiarato*). **Il lotto è obbligatorio** (cifre, più al massimo una lettera finale per i sottolotti, es. 460206A: tasti **A B C D** sotto il campo, con avviso giallo): senza, il fermo non si apre.
 3. **Apri fermo**. Il cronometro parte e il fermo compare nella home tra i **Fermi aperti**.
 
 ### Macchine FILLING (sterile): aprire prima di entrare, chiudere con gli orari del batch record
@@ -197,7 +197,7 @@ Con un fermo aperto, nella pagina della macchina (sotto **Chiudi fermo**) c'è *
    - **Perché** (facoltativo): usura, formato / regolazione persa, materiale fuori spec., errore operatore, elettrica / alimentazione, non nota. Va nella colonna **Causa** (Y) del foglio Fermi. Voci, spiegazioni e cause si cambiano nel foglio Liste (vedi 5.3b).
 3. **Foto della zona di intervento** (consigliata) → scatta → **tocca la foto per cerchiare** il punto (tocca il cerchio per toglierlo).
 4. **Descrizione breve**: **sempre obbligatoria**. Per chiusure astucci scrivi zona, lato macchina/OP, n° nonio. Con **Proponi come soluzione** (e il problema in una riga) la descrizione diventa anche una soluzione *da approvare* nel foglio Soluzioni (già verificata se chiude un coordinatore).
-5. **Lotto**: è già scritto quello dell'apertura; correggilo se nel frattempo è cambiato. **Obbligatorio**: senza, il fermo non si chiude.
+5. **Lotto**: è già scritto quello dell'apertura; correggilo se nel frattempo è cambiato. **Obbligatorio**: senza, il fermo non si chiude. Anche qui si può aggiungere la lettera del sottolotto.
 6. **Codice pezzo montato**: compare sotto *Cosa hai fatto* solo con **SOSTITUZIONE**, e allora è obbligatorio.
 7. **Chiudi fermo**.
 
